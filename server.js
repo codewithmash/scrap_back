@@ -8,9 +8,12 @@ const enquiries = require("./routes/enquiries")
 const adminRoutes  =  require("./routes/admin/dashboardRoutes");
 const blogs = require("./routes/admin/blogs")
 const zones =  require("./routes/admin/zones");
+const settings = require("./routes/admin/settings")
 const admin  = require("./firebase");
 const partner = require('./routes/partner/dashboardRoutes')
 const orders = require("./routes/admin/orders")
+const faqRoutes = require('./routes/faq');
+
 app.use(cors());
 app.use(express.json());
 
@@ -22,9 +25,10 @@ app.use('/enquiries',enquiries);
 app.use('/admin',adminRoutes);
 app.use('/zones',zones);
 app.use('/blogs',blogs)
-
+app.use('/settings',settings);
 app.use('/partner',partner)
 app.use('/orders',orders)
+app.use('/faqs', faqRoutes)
 
 
 
@@ -51,11 +55,5 @@ app.get('/api/total-scrapped', async (req, res) => {
 
 
 app.get('/', (req, res) => res.send('Hello from server'));
-const PORT = 3006;
+const PORT = 3007;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-
-
-
-
-
-

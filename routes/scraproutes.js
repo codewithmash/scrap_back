@@ -1,7 +1,9 @@
 const express = require('express');
 const admin = require("../firebase");
+const cors = require('cors');
 const router = express.Router();
 const db = admin.firestore();
+const bodyParser = require('body-parser');
 
 
 // Add a new scrap type
@@ -175,6 +177,9 @@ router.post(
 );
 
 
+
+
+
 // Get all scrap types
 
 
@@ -260,6 +265,8 @@ router.post('/getScrapTypes', async (req, res) => {
       docid: doc.id,
       ...doc.data()
     }));
+
+   
 
     return res.status(200).json(scrapTypes);
   } catch (error) {
@@ -394,6 +401,70 @@ router.delete('/scrap-types/:id', async (req, res) => {
   } catch (error) {
     console.error('Error deleting scrap type:', error);
     return res.status(500).json({ error: 'Internal server error.' });
+  }
+});
+
+
+
+
+
+const app = express();
+app.use(cors());
+app.use(bodyParser.json());
+
+const scrapCategoriesRef = db.collection('scrap_categories');
+
+router.post('/scrap_categories', async (req, res) => {
+  try {
+    const { cat_name } = req.body;
+    if (!cat_name) return res.status(400).send('cat_name is required');
+
+    const docRef = await scrapCategoriesRef.add({ cat_name });
+    res.status(201).send({ id: docRef.id });
+  } catch (error) {
+    res.status(500).send(error.message);
+  }
+});
+
+router.get('/scrap_categories', async (req, res) => {
+  try {
+     console.log("data")
+    const snapshot = await scrapCategoriesRef.get();
+    const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    res.status(200).send(data);
+  } catch (error) {
+    res.status(500).send(error.message);
+  }
+});
+
+router.get('/scrap_categories/:id', async (req, res) => {
+  try {
+    const doc = await scrapCategoriesRef.doc(req.params.id).get();
+    if (!doc.exists) return res.status(404).send('Category not found');
+    res.status(200).send({ id: doc.id, ...doc.data() });
+  } catch (error) {
+    res.status(500).send(error.message);
+  }
+});
+
+router.put('/scrap_categories/:id', async (req, res) => {
+  try {
+    const { cat_name } = req.body;
+    if (!cat_name) return res.status(400).send('cat_name is required');
+
+    await scrapCategoriesRef.doc(req.params.id).update({ cat_name });
+    res.status(200).send('Updated successfully');
+  } catch (error) {
+    res.status(500).send(error.message);
+  }
+});
+
+router.delete('/scrap_categories/:id', async (req, res) => {
+  try {
+    await scrapCategoriesRef.doc(req.params.id).delete();
+    res.status(200).send('Deleted successfully');
+  } catch (error) {
+    res.status(500).send(error.message);
   }
 });
 

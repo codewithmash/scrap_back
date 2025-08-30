@@ -134,7 +134,7 @@ router.post('/delete-enquiry', async (req, res) => {
 router.post('/updateEnquiryStatus/:enquiryId', async (req, res) => {
   try {
     const { enquiryId } = req.params;
-    const { status, latitude, longitude, reason } = req.body;
+    const { status, latitude, longitude, reason, apartmentName } = req.body;
 
     if (!['approved', 'rejected'].includes(status)) {
       return res.status(400).json({ message: 'Status must be either "approved" or "rejected"' });
@@ -162,6 +162,11 @@ router.post('/updateEnquiryStatus/:enquiryId', async (req, res) => {
       }
       updateData.location = new admin.firestore.GeoPoint(parseFloat(latitude), parseFloat(longitude));
       updateData.approvedAt = admin.firestore.FieldValue.serverTimestamp();
+      
+      // Store apartment name if provided
+      if (apartmentName) {
+        updateData.apartmentName = apartmentName;
+      }
     }
 
     if (status === 'rejected') {
@@ -185,7 +190,7 @@ router.post('/updateEnquiryStatus/:enquiryId', async (req, res) => {
 router.post('/updateEnquiryLocation/:enquiryId', async (req, res) => {
   try {
     const { enquiryId } = req.params;
-    const { latitude, longitude } = req.body;
+    const { latitude, longitude, apartmentName } = req.body;
 
     if (!latitude || !longitude) {
       return res.status(400).json({ message: 'Latitude and longitude are required' });
@@ -202,10 +207,17 @@ router.post('/updateEnquiryLocation/:enquiryId', async (req, res) => {
 
     const doc = snapshot.docs[0];
 
-    await doc.ref.update({
+    const updateData = {
       location: new admin.firestore.GeoPoint(parseFloat(latitude), parseFloat(longitude)),
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
-    });
+    };
+    
+    // Store apartment name if provided
+    if (apartmentName) {
+      updateData.apartmentName = apartmentName;
+    }
+
+    await doc.ref.update(updateData);
 
     return res.status(200).json({
       message: 'Location updated successfully',
@@ -361,64 +373,64 @@ router.get('/get-bulk-enquiries', async (req, res) => {
   }
 });
 
-router.post('/update-bulk-enquiry-status', async (req, res) => {
-  try {
-    const { enquiryId, status } = req.body;
+// router.post('/update-bulk-enquiry-status', async (req, res) => {
+//   try {
+//     const { enquiryId, status } = req.body;
 
-    // Validation
-    if (!enquiryId || !status) {
-      return res.status(400).json({
-        error: 'Missing required fields',
-        required: ['enquiryId', 'status']
-      });
-    }
+//     // Validation
+//     if (!enquiryId || !status) {
+//       return res.status(400).json({
+//         error: 'Missing required fields',
+//         required: ['enquiryId', 'status']
+//       });
+//     }
 
-    if (!['pending', 'approved', 'rejected'].includes(status)) {
-      return res.status(400).json({ 
-        error: 'Invalid status',
-        validStatuses: ['pending', 'approved', 'rejected']
-      });
-    }
+//     if (!['pending', 'approved', 'rejected'].includes(status)) {
+//       return res.status(400).json({ 
+//         error: 'Invalid status',
+//         validStatuses: ['pending', 'approved', 'rejected']
+//       });
+//     }
 
-    // Find document by custom enquiryId
-    const snapshot = await db.collection('bulkEnquiries')
-      .where('enquiryId', '==', enquiryId)
-      .limit(1)
-      .get();
+//     // Find document by custom enquiryId
+//     const snapshot = await db.collection('bulkEnquiries')
+//       .where('enquiryId', '==', enquiryId)
+//       .limit(1)
+//       .get();
 
-    if (snapshot.empty) {
-      return res.status(404).json({ error: 'Bulk enquiry not found' });
-    }
+//     if (snapshot.empty) {
+//       return res.status(404).json({ error: 'Bulk enquiry not found' });
+//     }
 
-    const doc = snapshot.docs[0];
+//     const doc = snapshot.docs[0];
     
-    // Update status and timestamp
-    await db.collection('bulkEnquiries').doc(doc.id).update({
-      status,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp()
-    });
+//     // Update status and timestamp
+//     await db.collection('bulkEnquiries').doc(doc.id).update({
+//       status,
+//       updatedAt: admin.firestore.FieldValue.serverTimestamp()
+//     });
 
-    return res.status(200).json({
-      success: true,
-      message: 'Bulk enquiry status updated successfully',
-      enquiryId,
-      newStatus: status
-    });
-  } catch (error) {
-    console.error('Error updating bulk enquiry status:', error);
-    return res.status(500).json({
-      success: false,
-      error: 'Failed to update status',
-      details: error.message
-    });
-  }
-});
+//     return res.status(200).json({
+//       success: true,
+//       message: 'Bulk enquiry status updated successfully',
+//       enquiryId,
+//       newStatus: status
+//     });
+//   } catch (error) {
+//     console.error('Error updating bulk enquiry status:', error);
+//     return res.status(500).json({
+//       success: false,
+//       error: 'Failed to update status',
+//       details: error.message
+//     });
+//   }
+// });
 
 router.post('/delete-bulk-enquiry', async (req, res) => {
   try {
     const { enquiryId } = req.body;
 
-    // console.log("enquiryId",enquiryId)
+    console.log("enquiryId",enquiryId)
 
     if (!enquiryId) {
       return res.status(400).json({ error: 'Enquiry ID is required' });
@@ -434,8 +446,12 @@ router.post('/delete-bulk-enquiry', async (req, res) => {
       return res.status(404).json({ error: 'Enquiry not found' });
     }
 
+
+
     const doc = snapshot.docs[0];
     const data = doc.data();
+
+    console.log("doc",doc,data)
 
     // Delete associated file if exists
     if (data.filePath) {
@@ -737,11 +753,66 @@ router.post('/delete-buyer-enquiry', async (req, res) => {
 });
 
 
+// router.post('/update-buyer-enquiry-status', async (req, res) => {
+//   try {
+//     const { enquiryId, status } = req.body;
+
+//     console.log("req.body",req.body)
+
+//     if (!enquiryId || !status) {
+//       return res.status(400).json({
+//         error: 'Missing required fields',
+//         required: ['enquiryId', 'status']
+//       });
+//     }
+
+//     if (!['pending', 'approved', 'rejected'].includes(status)) {
+//       return res.status(400).json({ 
+//         error: 'Invalid status',
+//         validStatuses: ['pending', 'approved', 'rejected']
+//       });
+//     }
+
+//     // Find document by custom enquiryId
+//     const snapshot = await db.collection('buyerEnquiry')
+//       .where('enquiryId', '==', enquiryId)
+//       .limit(1)
+//       .get();
+
+//     if (snapshot.empty) {
+//       return res.status(404).json({ error: 'Enquiry not found' });
+//     }
+
+//     const doc = snapshot.docs[0];
+    
+//     // Update status and updatedAt timestamp
+//     await db.collection('buyerEnquiry').doc(doc.id).update({
+//       status,
+//       updatedAt: admin.firestore.FieldValue.serverTimestamp()
+//     });
+
+//     return res.status(200).json({
+//       success: true,
+//       message: 'Enquiry status updated successfully',
+//       enquiryId,
+//       newStatus: status
+//     });
+//   } catch (error) {
+//     console.error('Error updating enquiry status:', error);
+//     return res.status(500).json({
+//       success: false,
+//       error: 'Failed to update status',
+//       details: error.message
+//     });
+//   }
+// });
+
+
 router.post('/update-buyer-enquiry-status', async (req, res) => {
   try {
-    const { enquiryId, status } = req.body;
+    const { enquiryId, status, rejectionReason } = req.body;
 
-    console.log("req.body",req.body)
+    console.log("req.body", req.body);
 
     if (!enquiryId || !status) {
       return res.status(400).json({
@@ -757,7 +828,13 @@ router.post('/update-buyer-enquiry-status', async (req, res) => {
       });
     }
 
-    // Find document by custom enquiryId
+    if (status === 'rejected' && !rejectionReason) {
+      return res.status(400).json({
+        error: 'Rejection reason is required when status is rejected',
+        required: ['rejectionReason']
+      });
+    }
+
     const snapshot = await db.collection('buyerEnquiry')
       .where('enquiryId', '==', enquiryId)
       .limit(1)
@@ -768,19 +845,31 @@ router.post('/update-buyer-enquiry-status', async (req, res) => {
     }
 
     const doc = snapshot.docs[0];
-    
-    // Update status and updatedAt timestamp
-    await db.collection('buyerEnquiry').doc(doc.id).update({
+    const updateData = {
       status,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
-    });
+    };
+
+    if (status === 'rejected') {
+      updateData.rejectionReason = rejectionReason;
+      updateData.rejectedAt = admin.firestore.FieldValue.serverTimestamp();
+    }
+
+    if (status === 'approved') {
+      updateData.rejectionReason = null;
+      updateData.approvedAt = admin.firestore.FieldValue.serverTimestamp();
+    }
+
+    await db.collection('buyerEnquiry').doc(doc.id).update(updateData);
 
     return res.status(200).json({
       success: true,
       message: 'Enquiry status updated successfully',
       enquiryId,
-      newStatus: status
+      newStatus: status,
+      ...(status === 'rejected' && { rejectionReason })
     });
+
   } catch (error) {
     console.error('Error updating enquiry status:', error);
     return res.status(500).json({
@@ -791,5 +880,108 @@ router.post('/update-buyer-enquiry-status', async (req, res) => {
   }
 });
 
+
+
+router.post('/update-bulk-enquiry-status', upload.single('agreement'), async (req, res) => {
+  try {
+    const { enquiryId, status, rejectionReason } = req.body;
+    const agreementFile = req.file;
+
+    if (!enquiryId || !status) {
+      return res.status(400).json({
+        error: 'Missing required fields',
+        required: ['enquiryId', 'status']
+      });
+    }
+
+    if (!['pending', 'approved', 'rejected'].includes(status)) {
+      return res.status(400).json({ 
+        error: 'Invalid status',
+        validStatuses: ['pending', 'approved', 'rejected']
+      });
+    }
+
+    if (status === 'rejected' && !rejectionReason) {
+      return res.status(400).json({
+        error: 'Rejection reason is required for rejected status'
+      });
+    }
+
+    if (status === 'approved' && !agreementFile) {
+      return res.status(400).json({
+        error: 'Agreement file is required for approved status'
+      });
+    }
+
+    const snapshot = await db.collection('bulkEnquiries')
+      .where('enquiryId', '==', enquiryId)
+      .limit(1)
+      .get();
+
+    if (snapshot.empty) {
+      return res.status(404).json({ error: 'Bulk enquiry not found' });
+    }
+
+    const doc = snapshot.docs[0];
+    const updateData = {
+      status,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    };
+
+    if (status === 'rejected') {
+      updateData.rejectionReason = rejectionReason;
+      updateData.agreementUrl = null;
+      updateData.agreementFileName = null;
+    }
+
+    if (status === 'approved') {
+      const bucket = admin.storage().bucket();
+      const fileName = `agreements/${enquiryId}-${Date.now()}-${agreementFile.originalname}`;
+      const file = bucket.file(fileName);
+
+      await file.save(agreementFile.buffer, {
+        metadata: {
+          contentType: agreementFile.mimetype
+        }
+      });
+
+      const [url] = await file.getSignedUrl({
+        action: 'read',
+        expires: '03-09-2491' // Far future date
+      });
+
+      updateData.agreementUrl = url;
+      updateData.agreementFileName = agreementFile.originalname;
+      updateData.rejectionReason = null;
+    }
+
+    if (status === 'pending') {
+      updateData.rejectionReason = null;
+      updateData.agreementUrl = null;
+      updateData.agreementFileName = null;
+    }
+
+    await db.collection('bulkEnquiries').doc(doc.id).update(updateData);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Bulk enquiry status updated successfully',
+      enquiryId,
+      newStatus: status,
+      ...(status === 'rejected' && { rejectionReason }),
+      ...(status === 'approved' && { 
+        agreementUrl: updateData.agreementUrl,
+        agreementFileName: updateData.agreementFileName
+      })
+    });
+  } catch (error) {
+    console.error('Error updating bulk enquiry status:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to update status',
+      details: error.message
+    });
+  }
+}); 
 
 module.exports = router;

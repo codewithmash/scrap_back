@@ -781,6 +781,54 @@ router.get('/getCompletedPickups', async (req, res) => {
 });
 
 
+// router.patch('/reschedulePartnerPickup', async (req, res) => {
+//   const { collectorId, orderId, newPickupDate } = req.body;
+
+//   if (!collectorId || !orderId || !newPickupDate) {
+//     return res.status(400).json({ message: 'collectorId, orderId, and newPickupDate are required.' });
+//   }
+
+//   const db = admin.firestore();
+
+//   try {
+//     const partnersQuery = db.collection('partners_orders')
+//       .where('collectorId', '==', String(collectorId))
+//       .where('orderId', '==', orderId);
+
+//     const partnersSnapshot = await partnersQuery.get();
+
+
+//     // console.log("collectorId",collectorId,orderId)
+
+//     if (partnersSnapshot.empty) {
+//       return res.status(404).json({ message: 'No matching partner order found.' });
+//     }
+
+//     const partnerDocRef = partnersSnapshot.docs[0].ref;
+
+//     await partnerDocRef.update({
+//       'originalOrderData.pickupDate': new Date(newPickupDate),
+//     });
+
+//     const orderDocRef = db.collection('orders').doc(orderId);
+
+//     const orderDoc = await orderDocRef.get();
+
+//     if (!orderDoc.exists) {
+//       return res.status(404).json({ message: 'Matching order not found in orders collection.' });
+//     }
+
+//     await orderDocRef.update({
+//       pickupDate: new Date(newPickupDate),
+//     });
+
+//     res.status(200).json({ message: 'Pickup date rescheduled successfully' });
+//   } catch (err) {
+//     console.error('Error rescheduling pickup:', err);
+//     res.status(500).json({ message: 'Internal server error.' });
+//   }
+// });
+
 router.patch('/reschedulePartnerPickup', async (req, res) => {
   const { collectorId, orderId, newPickupDate } = req.body;
 
@@ -797,35 +845,38 @@ router.patch('/reschedulePartnerPickup', async (req, res) => {
 
     const partnersSnapshot = await partnersQuery.get();
 
-
-    // console.log("collectorId",collectorId,orderId)
-
     if (partnersSnapshot.empty) {
       return res.status(404).json({ message: 'No matching partner order found.' });
     }
 
     const partnerDocRef = partnersSnapshot.docs[0].ref;
 
+    // Update pickup date in partners_orders
     await partnerDocRef.update({
-      'originalOrderData.pickupDate': new Date(newPickupDate),
+      'originalOrderData.pickupDate': new Date(newPickupDate)
     });
 
     const orderDocRef = db.collection('orders').doc(orderId);
-
     const orderDoc = await orderDocRef.get();
 
     if (!orderDoc.exists) {
       return res.status(404).json({ message: 'Matching order not found in orders collection.' });
     }
 
+    const orderData = orderDoc.data();
+    const statusTimeline = orderData.statusTimeline || {};
+
+    // Update pickup date and set/reschedule the 'rescheduled' field in statusTimeline
     await orderDocRef.update({
       pickupDate: new Date(newPickupDate),
+      'statusTimeline.rescheduled': admin.firestore.Timestamp.fromDate(new Date(newPickupDate)),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
 
-    res.status(200).json({ message: 'Pickup date rescheduled successfully' });
+    return res.status(200).json({ message: 'Pickup date rescheduled and statusTimeline updated successfully.' });
   } catch (err) {
     console.error('Error rescheduling pickup:', err);
-    res.status(500).json({ message: 'Internal server error.' });
+    return res.status(500).json({ message: 'Internal server error.' });
   }
 });
 

@@ -5,6 +5,10 @@ const admin = require('../../firebase');
 
 
 const db = admin.firestore();
+function nameToId(name) {
+  return name.toLowerCase().replace(/\s+/g, '-');
+}
+
 router.post('/zones', async (req, res) => {
   try {
     const { name, description, polygon,address } = req.body;
@@ -146,6 +150,7 @@ router.post('/zones/:name', async (req, res) => {
   try {
     const zoneId =req.params.name;
     const { name, description, polygon, isActive,address } = req.body;
+    console.log("req.body",req.body)
     const updateData = { 
       updatedAt: admin.firestore.FieldValue.serverTimestamp() 
     };
@@ -188,6 +193,7 @@ router.post('/zones/:name', async (req, res) => {
           error: 'Zone not found' 
         });
       }
+      
 
       await newZoneRef.set({
         ...doc.data(),

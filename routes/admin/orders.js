@@ -3,6 +3,7 @@ const router = express.Router();
 const admin = require('../../firebase');
 const bodyParser = require('body-parser');
 const { v4: uuidv4 } = require('uuid');
+const db = admin.firestore();
 
 router.use(bodyParser.json());
 
@@ -529,6 +530,82 @@ router.get("/users/:userId/orders", async (req, res, next) => {
     console.error(`Error fetching orders for user ${req.params.userId}:`, error);
     next(error);
   }
+});
+
+
+
+router.put('/orders/:id/payment', async (req, res) => {
+  try {
+    const { paymentStatus, paymentMode, paymentReference } = req.body;
+
+    if (!paymentStatus || !paymentMode) {
+      return res.status(400).send("Both 'paymentStatus' and 'paymentMode' are required.");
+    }
+
+    const orderRef = db.collection('orders').doc(req.params.id);
+
+    const orderDoc = await orderRef.get();
+    if (!orderDoc.exists) return res.status(404).send('Order not found');
+
+    await orderRef.update({
+      paymentStatus,
+      paymentMode,
+      paymentReference: paymentReference || null,
+      paymentUpdatedAt: admin.firestore.Timestamp.now(),
+    });
+
+    res.status(200).send('Payment status updated successfully');
+  } catch (error) {
+    res.status(500).send(error.message);
+}
+});
+
+
+router.get('/:userId/payment-details', async (req, res) => {
+    try {
+        const { userId } = req.params;
+        
+        // console.log("userId",userId)
+        // Check if user exists first
+        const userRef = db.collection('users').doc(userId);
+        const userDoc = await userRef.get();
+
+        if (!userDoc.exists) {
+            return res.status(404).json({ 
+                success: false, 
+                error: "User not found" 
+            });
+        }
+
+        // Get payment details from paymentDetails collection
+        const paymentDetailsRef = db.collection('paymentDetails').doc(userId);
+        const paymentDetailsDoc = await paymentDetailsRef.get();
+
+        if (!paymentDetailsDoc.exists) {
+            return res.status(200).json({ 
+                success: true, 
+                paymentDetails: {
+                    qrCodeUrl: null,
+                    upiId: null,
+                    phoneNumber: null,
+                    updatedAt: null
+                } 
+            });
+        }
+
+        // console.log("paymentDetailsDoc",paymentDetailsDoc)
+
+        res.status(200).json({ 
+            success: true, 
+            paymentDetails: paymentDetailsDoc.data() 
+        });
+    } catch (error) {
+        console.error("Error fetching payment details:", error);
+        res.status(500).json({ 
+            success: false, 
+            error: "Failed to fetch payment details" 
+        });
+    }
 });
 
 module.exports = router;

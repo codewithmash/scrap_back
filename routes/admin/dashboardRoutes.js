@@ -127,48 +127,130 @@ router.delete('/delete_account', async (req, res) => {
 
 
 
-router.delete('/users/:email', async (req, res) => {
-  try {
-    const userEmail = req.params.email;
+// router.delete('/users/:email', async (req, res) => {
+//   try {
+//     const userEmail = req.params.email;
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail)) {
-      return res.status(400).json({ error: 'Invalid email format' });
-    }
+//     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail)) {
+//       return res.status(400).json({ error: 'Invalid email format' });
+//     }
 
-    // Check if user exists
-    const userRef = db.collection('users').doc(userEmail);
-    const doc = await userRef.get();
+//     // Check if user exists
+//     const userRef = db.collection('users').doc(userEmail);
+//     const doc = await userRef.get();
     
-    if (!doc.exists) {
-      return res.status(404).json({ error: 'User not found' });
+//     if (!doc.exists) {
+//       return res.status(404).json({ error: 'User not found' });
+//     }
+
+//     // Check if user has any orders
+//     const userData = doc.data();
+//     if (userData.orders && userData.orders.length > 0) {
+//       return res.status(400).json({ 
+//         error: 'Cannot delete user with existing orders',
+//         orderCount: userData.orders.length
+//       });
+//     }
+
+//     // console.log("userref",userData)
+//     await userRef.delete();
+
+//     return res.status(200).json({
+//       success: true,
+//       message: 'User deleted successfully',
+//       deletedUserEmail: userEmail
+//     });
+
+//   } catch (error) {
+//     console.error('Error deleting user:', error);
+//     return res.status(500).json({
+//       error: 'Failed to delete user',
+//       details: error.message
+//     });
+//   }
+// });
+
+
+router.delete('/delete-user', async (req, res) => {
+    const { identifier } = req.body;
+
+    if (!identifier) {
+        return res.status(400).json({ error: 'Email or phone is required' });
     }
 
-    // Check if user has any orders
-    const userData = doc.data();
-    if (userData.orders && userData.orders.length > 0) {
-      return res.status(400).json({ 
-        error: 'Cannot delete user with existing orders',
-        orderCount: userData.orders.length
-      });
+    console.log("identifier",identifier)
+
+    try {
+        let userRecord;
+        let userEmail;
+
+        if (identifier.includes('@')) {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
+                return res.status(400).json({ error: 'Invalid email format' });
+            }
+            userEmail = identifier;
+            userRecord = await admin.auth().getUserByEmail(identifier);
+        } else {
+            let phoneNumber = identifier.startsWith('+') ? identifier : `+91${identifier}`;
+            phoneNumber = phoneNumber.replace(/\s+/g, '');
+            console.log(phoneNumber);
+            // console/localStorage("its there");
+            userRecord = await admin.auth().getUserByPhoneNumber(phoneNumber);
+            console.log("userRecord",userRecord)
+            userEmail = phoneNumber.slice(-10);
+            // console.log("i have delete now"); // Use phone number as document ID if email is undefined
+        }
+
+        // Make sure we have a valid document path
+        if (!userEmail) {
+            return res.status(400).json({ error: 'Cannot identify user document - no email or phone number found' });
+        }
+        
+        const userRef = db.collection('users').doc(userEmail);
+        const doc = await userRef.get();
+
+        if (!doc.exists) {
+            return res.status(404).json({ error: 'User not found in database' });
+        }
+
+        const userData = doc.data();
+        if (userData.orders && userData.orders.length > 0) {
+            return res.status(400).json({
+                error: 'Cannot delete user with existing orders',
+                orderCount: userData.orders.length
+            });
+        }
+
+        await userRef.delete();
+        await admin.auth().deleteUser(userRecord.uid);
+
+        return res.status(200).json({
+            success: true,
+            message: 'User deleted successfully',
+            deletedUser: {
+                uid: userRecord.uid,
+                email: userRecord.email,
+                phoneNumber: userRecord.phoneNumber
+            }
+        });
+
+    } catch (error) {
+        console.error('Error deleting user:', error);
+
+        if (error.code === 'auth/user-not-found') {
+            return res.status(404).json({ error: 'User not found in authentication system' });
+        }
+
+        return res.status(500).json({
+            error: 'Failed to delete user',
+            details: error.message
+        });
     }
-
-    // console.log("userref",userData)
-    await userRef.delete();
-
-    return res.status(200).json({
-      success: true,
-      message: 'User deleted successfully',
-      deletedUserEmail: userEmail
-    });
-
-  } catch (error) {
-    console.error('Error deleting user:', error);
-    return res.status(500).json({
-      error: 'Failed to delete user',
-      details: error.message
-    });
-  }
 });
+
+
+
+
 
 
 router.get('/partners', async (req, res) => {
@@ -1238,7 +1320,6 @@ router.get('/dashCounts', async (req, res) => {
       'scrap_types',
       'users',
       'blogs',
-      'buyers',
       'bulkEnquiries',
       'buyerEnquiry',
       'campaignEnquiry'
@@ -1253,6 +1334,15 @@ router.get('/dashCounts', async (req, res) => {
         console.error(`Error counting ${collection}:`, error);
         counts[collection] = null;
       }
+    }
+    
+    // Count approvedBuyers separately
+    try {
+      const buyersSnapshot = await db.collection('approvedBuyers').get();
+      counts['buyers'] = buyersSnapshot.size;
+    } catch (error) {
+      console.error(`Error counting approvedBuyers:`, error);
+      counts['buyers'] = null;
     }
 
     res.json({
